@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8" />
+<title>인적사항 → JSON POST</title>
+
+<body>
+<h1>인적사항 입력</h1>
+
+<form id="person-form">
+    <div>
+        <label>이름
+            <input name="name" type="text" required />
+        </label>
+    </div>
+    <div>
+        <label>성별
+            <select name="gender" required>
+                <option value="" selected disabled>선택</option>
+                <option value="male">남성</option>
+                <option value="female">여성</option>
+                <option value="other">기타/응답 안 함</option>
+            </select>
+        </label>
+    </div>
+    <div>
+        <label>나이
+            <input name="age" type="number" min="0" step="1" required />
+        </label>
+    </div>
+    <div>
+        <label>비고
+            <textarea name="notes" rows="3" placeholder="추가 메모"></textarea>
+        </label>
+    </div>
+
+    <div style="margin-top:8px;">
+        <button type="submit" id="submit-btn">JSON 전송</button>
+        <button type="reset">초기화</button>
+    </div>
+</form>
+
+<h2>요청/응답</h2>
+<pre id="output" style="white-space:pre-wrap;"></pre>
+
+<script>
+    const form = document.getElementById('person-form');
+    const output = document.getElementById('output');
+    const submitBtn = document.getElementById('submit-btn');
+
+    function buildJsonFromForm(formEl) {
+        const data = Object.fromEntries(new FormData(formEl).entries());
+        if (data.age !== undefined && data.age !== "") data.age = Number(data.age);
+        Object.keys(data).forEach(k => { if (data[k] === "") delete data[k]; });
+        return {
+            meta: {
+                version: "1.0.0",
+                generated_at: new Date().toISOString(),
+                locale: "ko-KR"
+            },
+            person: data
+        };
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const payload = buildJsonFromForm(form);
+        output.textContent = "요청 본문:\n" + JSON.stringify(payload, null, 2) + "\n\n응답 대기 중...";
+
+        submitBtn.disabled = true;
+
+        try {
+            const res = await fetch('/api/test/data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                // same-origin이면 쿠키 자동 포함; 크로스사이트면 서버 CORS 설정과 함께 credentials 옵션 고려
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+
+            let bodyText;
+            const ct = res.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+                const json = await res.json();
+                bodyText = JSON.stringify(json, null, 2);
+            } else {
+                bodyText = await res.text();
+            }
+
+            output.textContent =
+                "요청 URL: /api/test/data\n" +
+                "요청 메서드: POST\n\n" +
+                "요청 본문:\n" + JSON.stringify(payload, null, 2) + "\n\n" +
+                `응답 상태: ${res.status} ${res.statusText}\n` +
+                `응답 본문:\n${bodyText}`;
+        } catch (err) {
+            output.textContent =
+                "요청 실패:\n" + (err && err.message ? err.message : String(err)) +
+                "\n\n(개발 참고: CORS, 서버 경로, 네트워크 상태를 확인하세요)";
+        } finally {
+            submitBtn.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>
